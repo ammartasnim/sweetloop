@@ -1,0 +1,447 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:email="http://www.mulesoft.org/schema/mule/email" xmlns:jms="http://www.mulesoft.org/schema/mule/jms"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/jms http://www.mulesoft.org/schema/mule/jms/current/mule-jms.xsd
+http://www.mulesoft.org/schema/mule/email http://www.mulesoft.org/schema/mule/email/current/mule-email.xsd">
+	<http:listener-config name="HTTP_Listener_config" doc:name="HTTP Listener config" doc:id="5d08c7c7-9ac0-43b9-b4e8-94a6b320fb40" >
+		<http:listener-connection host="0.0.0.0" port="8090" />
+	</http:listener-config>
+	<http:request-config name="HTTP_Request_configuration" doc:name="HTTP_Request_configuration" doc:id="b39ad38c-6e7c-4fb3-8623-830360a5ea51" >
+		<http:request-connection host="localhost" port="8001" />
+	</http:request-config>
+	<wsc:config name="Web_Service_Consumer_Config" doc:name="Web Service Consumer Config" doc:id="992c4f8f-f691-4014-8689-9b7a9a6ba83f" >
+		<wsc:connection wsdlLocation="http://localhost:8002/services/staffing.wsdl" service="StaffingPortService" port="StaffingPortSoap11" address="http://localhost:8002/services" />
+	</wsc:config>
+	<jms:config name="JMS_Config" doc:name="JMS Config" doc:id="e38de36e-ed17-4b03-95b1-3f17a117ee6c" >
+		<jms:active-mq-connection >
+			<jms:caching-strategy >
+				<jms:no-caching />
+			</jms:caching-strategy>
+		</jms:active-mq-connection>
+	</jms:config>
+	<email:smtp-config name="Email_SMTP" doc:name="Email SMTP" doc:id="70237ed2-ad4c-42de-a7c2-dd13927a38f9" >
+		<email:smtp-connection host="smtp.gmail.com" port="587" user="tasnimammar2005@gmail.com" password="znme fifp kjqb yswa" >
+			<email:properties >
+				<email:property key="mail.smtp.starttls.enable" value="true" />
+			</email:properties>
+		</email:smtp-connection>
+	</email:smtp-config>
+	<http:request-config name="HTTP_Request_configuration1" doc:name="HTTP Request configuration" doc:id="c436471a-ca3e-4a5e-8675-b019fa916d54" >
+		<http:request-connection host="localhost" port="3001" />
+	</http:request-config>
+	<http:request-config name="HTTP_Request_configuration2" doc:name="HTTP Request configuration" doc:id="a058bc0d-78aa-4082-bb9c-cf26ff1589cd" >
+		<http:request-connection host="localhost" port="2002" />
+	</http:request-config>
+	<flow name="RestIntegration" doc:id="a9d619b9-c747-4c94-beff-805d3f84cd29" >
+		<http:listener doc:name="Listener" doc:id="f9e8c4a7-4e23-41f0-8285-a74a34fefad2" config-ref="HTTP_Listener_config" path="/api/orders" allowedMethods="POST">
+			<http:response statusCode="#[vars.httpStatus default 200]" />
+		</http:listener>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="5711172a-ed9c-4972-ac60-ba298ea632a8" variableName="order"/>
+		<ee:transform doc:name="Transform Message" doc:id="dc542984-2429-4d6d-bd1a-b46b3e9f2c38" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  order_id: vars.order.orderId,
+  items: vars.order.lines map {
+    ingredient_id: $.ingredientId,
+    quantity: $.quantity
+  }
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<try doc:name="Try" doc:id="d7a10348-fa7f-4779-bbf4-defcaeae0725" >
+			<http:request method="POST" doc:name="Warehouse_Request" doc:id="f7f990af-18a6-4546-8054-945245ea82b2" config-ref="HTTP_Request_configuration" path="/service/reservations" />
+			<choice doc:name="Choice" doc:id="da8bf6f5-40be-45ee-844b-add2f3a83135">
+			<when expression="#[payload.is_error == true]">
+				<raise-error doc:name="Raise error" doc:id="599ec3ea-d543-4b3b-862d-5c60412aa42a" type="APP:WAREHOUSE_REJECTED" description='#[payload.message default "Warehouse rejected reservation"]' />
+			</when>
+		</choice>
+			<error-handler >
+				<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="e29316b2-1654-40b7-aa26-1aceb3f815c1" type="APP:WAREHOUSE_REJECTED">
+					<set-variable value="#[409]" doc:name="http status" doc:id="34c57be2-3caa-4bf9-9353-5c37dc135845" variableName="httpStatus" />
+					<set-variable value="#[true]" doc:name="abort" doc:id="03229c10-ca1c-4767-8e7c-1fefb0edf125" variableName="aborted" />
+					<ee:transform doc:name="Transform Message" doc:id="dbbd22fc-7445-48a5-8707-bf05ac176299" >
+						<ee:message >
+							<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  error: "WAREHOUSE_REJECTED",
+  message: error.description
+}]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+				</on-error-continue>
+			</error-handler>
+		</try>
+		<choice doc:name="Choice" doc:id="742ee69c-f39c-45e1-ab09-52155e888d16" >
+			<when expression="#[vars.aborted == true]">
+				<logger level="INFO" doc:name="Logger" doc:id="5c5cde18-ecce-4ca9-8c03-2bc829268705" message='#["Aborted with 409: " ++ (payload.error default "WAREHOUSE_REJECTED") ++ " - " ++ (payload.message default "")]'/>
+			</when>
+			<otherwise >
+				<set-variable value="#[true]" doc:name="reserve" doc:id="330afdfe-4ebc-43df-bdb5-5f67cde22144" variableName="reserved" />
+				<ee:transform doc:name="Transform Message" doc:id="b267069a-a951-4b12-84df-12fdb6615678">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/xml
+ns ns0 http://sweetloop.com/staffing
+var o = vars.order
+var reqs = (o.requirements default [
+  { role: "SERVER", count: (o.servers default 1) as Number },
+  { role: "DRIVER", count: (o.drivers default 1) as Number },
+  { role: "BARTENDER", count: (o.bartenders default 0) as Number },
+  { role: "FLOOR_LEADER", count: (o.floorLeaders default 0) as Number }
+]) filter $.count > 0
+---
+ns0#assignStaffRequest: {
+  ns0#orderRef: o.orderId,
+  ns0#shiftDate: (o.shiftDate default o.date),
+  ns0#startTime: o.startTime,
+  ns0#endTime: o.endTime,
+  (reqs map {
+    ns0#requirements: {
+      ns0#role: $.role,
+      ns0#count: $.count
+    }
+  })
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+				<set-variable value="#[true]" doc:name="staff attempted" doc:id="a4e275bc-53a5-43f0-9b02-3a94d858ded2" variableName="staffAttempted"/>
+				<wsc:consume operation="assignStaff" doc:name="assign staff" doc:id="5587b836-c124-4fd5-a483-97aef2986ed7" config-ref="Web_Service_Consumer_Config" />
+				<logger level="INFO" doc:name="Logger" doc:id="a88bb568-86c8-40f6-a3cb-f9780bcc0a4e" message='#["Staff response recieved"]'/>
+				<ee:transform doc:name="Transform Message" doc:id="cd889195-554f-404f-8236-498280aeb90f" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+ns ns0 http://sweetloop.com/staffing
+var p = if (payload is String) read(payload, "application/xml") else payload
+---
+{
+  assignedStaff: ((p..ns0#assigned) default []) map {
+    shiftId: $.ns0#shiftId,
+    employeeName: $.ns0#employeeName,
+    role: $.ns0#role,
+    salary: $.ns0#salary
+  }
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<set-variable value="#[payload.assignedStaff]" doc:name="staffing" doc:id="38c7517e-c4d2-45e7-8179-fa771a1e36c3" variableName="staffing" />
+				<http:request method="POST" doc:name="consume order" doc:id="6e85da9a-218b-4261-b3b9-c95a13c7d1b0" config-ref="HTTP_Request_configuration" path='#["/service/reservations/" ++ vars.order.orderId ++ "/consume"]' />
+				<choice doc:name="Choice" doc:id="6829cc52-8eff-4912-a267-b8ea06389d33" >
+					<when expression="#[payload.is_error == true]">
+						<raise-error doc:name="Raise error" doc:id="3a9dc739-d0f6-407b-90a6-e57461f867e7" type="APP:CONSUME_REJECTED" description='#[payload.message default "Warehouse failed to consume reservation"]'/>
+					</when>
+				</choice>
+				<ee:transform doc:name="Transform Message" doc:id="01da7551-9ce3-4c7b-ae04-4a2d09240711">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  orderId: vars.order.orderId,
+  status: "CONFIRMED",
+  assignedStaff: vars.staffing default []
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+				<async doc:name="Async" doc:id="00e9cb88-7f69-4b7d-b147-9c3ffe8e0886" >
+					<flow-ref doc:name="to order event sub flow" doc:id="7a8a0524-a754-4a73-8d51-d092d54e4f92" name="OrderEventSubFlow"/>
+				</async>
+			</otherwise>
+		</choice>
+		<error-handler >
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="187c243e-ef25-472b-b8ac-6c68b40764e5" type="ANY">
+				<choice doc:name="Choice" doc:id="541bda34-492c-4723-9664-234dfea8bfec" >
+					<when expression="#[vars.reserved == true]">
+						<try doc:name="Try" doc:id="90aa7191-d296-4252-8ea3-ca7ee3e1c883" >
+							<http:request method="POST" doc:name="cancel if reserved" doc:id="af520910-ac62-4cc9-b1d6-669a1016ba14" config-ref="HTTP_Request_configuration" path='#["/service/reservations/" ++ vars.order.orderId ++ "/cancel"]'/>
+							<error-handler >
+								<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="4be90302-bcc0-4c84-bb2a-385cf73613d0" >
+									<logger level="ERROR" doc:name="Logger" doc:id="33786007-a086-4faa-bbce-f41368594ebe" message='#["Cancel failed: " ++ (error.description default "")]'/>
+								</on-error-continue>
+							</error-handler>
+						</try>
+					</when>
+				</choice>
+				<choice doc:name="Choice" doc:id="b1172aee-287f-4ec8-94f5-70593d34c0d7" >
+					<when expression="#[vars.staffAttempted == true]">
+						<try doc:name="Try" doc:id="13cb6927-aadc-4022-bc15-87d911769a43" >
+							<ee:transform doc:name="Transform Message" doc:id="9461f946-8ab9-46f7-81de-876796481d30" >
+								<ee:message >
+									<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml
+ns ns0 http://sweetloop.com/staffing
+---
+ns0#releaseStaffRequest: {
+  ns0#orderRef: vars.order.orderId
+}]]></ee:set-payload>
+								</ee:message>
+							</ee:transform>
+							<wsc:consume operation="releaseStaff" doc:name="release staff if hired" doc:id="f1381b93-ccd1-4196-8fa3-8e93e0be6dd2" config-ref="Web_Service_Consumer_Config"/>
+							<error-handler >
+								<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="90c3f828-1530-43d8-99ef-1e84b4192e65" >
+									<logger level="ERROR" doc:name="Logger" doc:id="4f1e9eff-f60b-4057-a323-6de69dfada1a" message='#["releaseStaff failed: " ++ (error.description default "")]'/>
+								</on-error-continue>
+							</error-handler>
+						</try>
+					</when>
+				</choice>
+				<logger level="ERROR" doc:name="Logger" doc:id="8531399e-7c92-4d10-8a23-f0e925657d59" message='#["Workflow failed: " ++ (error.errorType.identifier default "") ++ " - " ++ (error.description default "")]'/>
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+	<sub-flow name="OrderEventSubFlow" doc:id="e3f4e666-5024-4443-88f0-932c9c2217ed" >
+		<ee:transform doc:name="Transform Message" doc:id="27ccbbea-85ab-4a8b-96b9-c3b04ead8b2b" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  event: "ORDER_CONFIRMED",
+  orderId: vars.order.orderId,
+  shiftDate: vars.order.shiftDate,
+  startTime: vars.order.startTime,
+  endTime: vars.order.endTime,
+  assignedStaff: vars.staffing default []
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="fe14337b-1b64-472e-b805-89acf81d7e5f" message='#["Publishing order event.."]'/>
+		<jms:publish doc:name="Publish" doc:id="cb25eac3-49da-4391-9d21-d2405d2278d0" config-ref="JMS_Config" destination="orderConfirmationTopic" destinationType="TOPIC"/>
+	</sub-flow>
+	<flow name="LogOrderConfirmation" doc:id="292457b2-dad9-41cf-bcf8-59f8f995f341" >
+		<jms:listener doc:name="On New Message" doc:id="88bfc5da-c0ba-4ad7-9286-20ca52d028db" destination="orderConfirmationTopic" config-ref="JMS_Config" numberOfConsumers="1">
+			<jms:consumer-type >
+				<jms:topic-consumer shared="true"/>
+			</jms:consumer-type>
+		</jms:listener>
+		<logger level="INFO" doc:name="Logger" doc:id="c63c7126-edb5-4653-af98-6d50f54719c5" message='#[%dw 2.0&#10;output application/json&#10;---&#10;"ORDER_EVENT confirmed: " ++ (payload.orderId default "")]' />
+	</flow>
+	<flow name="EmailOrderConfirmation" doc:id="8b06926c-0096-497b-b224-59135604695d" >
+		<jms:listener doc:name="On New Message" doc:id="8a9a7dda-dc35-4f3b-87db-6d17b6c6f3e5" destination="orderConfirmationTopic" config-ref="JMS_Config" numberOfConsumers="1">
+			<jms:consumer-type >
+				<jms:topic-consumer shared="true" />
+			</jms:consumer-type>
+		</jms:listener>
+		<ee:transform doc:name="Transform Message" doc:id="29c5b9f8-9225-4c1d-90f2-5390c5858fab" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output text/plain
+var data = if (payload is String) read(payload, "application/json") else payload
+var staffLines = (data.assignedStaff default []) map ("- " ++ $.employeeName ++ " (" ++ $.role ++ ", Shift #" ++ $.shiftId ++ ")")
+---
+"Order Confirmed!\n" ++
+"Order ID: " ++ (data.orderId default "") ++ "\n" ++
+"Shift: " ++ (data.shiftDate default "") ++ " (" ++ (data.startTime default "") ++ " - " ++ (data.endTime default "") ++ ")\n" ++
+"Assigned Staff:\n" ++
+(if (isEmpty(staffLines)) "- None" else (staffLines joinBy "\n"))]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="e8a59c6e-51ba-4968-825e-d9e31e63e8cf" message='#["Sending email.."]'/>
+		<email:send doc:name="Send" doc:id="01a26103-fd65-4858-bd67-e79ae4fd8beb" config-ref="Email_SMTP" fromAddress="tasnimammar2005@gmail.com" subject='#["New order confirmation"]'>
+			<email:to-addresses >
+				<email:to-address value="tasnimammar2005@gmail.com" />
+			</email:to-addresses>
+			<email:body contentType="text/plain" />
+		</email:send>
+	</flow>
+	<flow name="CancelOrderFlow" doc:id="2af54800-c96e-4259-8427-01860944fa5f" >
+		<http:listener doc:name="Listener" doc:id="f2fff053-9710-4614-8781-40bda1b32b7b" config-ref="HTTP_Listener_config" path="/api/orders/{orderId}/cancel">
+			<http:response statusCode="#[vars.httpStatus default 200]" />
+		</http:listener>
+		<set-variable value="#[attributes.uriParams.orderId]" doc:name="grab order id" doc:id="30c9f569-63ff-4b4a-b73d-46b1ac5b986a" variableName="orderId"/>
+		<ee:transform doc:name="Transform Message" doc:id="f17cc768-8ee8-40da-a261-82a37eda8a91" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml
+ns ns0 http://sweetloop.com/staffing
+---
+ns0#releaseStaffRequest: {
+  ns0#orderRef: vars.orderId
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<wsc:consume operation="releaseStaff" doc:name="release staff" doc:id="51ab0689-d4ae-4f1e-a4d1-dd35fe53f0c0" config-ref="Web_Service_Consumer_Config"/>
+		<choice doc:name="Choice" doc:id="a8fc89c4-e427-4d85-aa88-6d3417b43f39" >
+			<when expression="#[payload.is_error == true]">
+				<set-variable value="409" doc:name="Set Variable" doc:id="d54bf2d6-d047-4266-a2ee-6d4323216e03" variableName="httpStatus"/>
+				<ee:transform doc:name="Transform Message" doc:id="e19288fe-63d2-4130-b996-bb1376378d8d" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{ orderId: vars.orderId, status: "NOT_CANCELLED", message: payload.message }]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Transform Message" doc:id="8b399d40-6527-40b4-b466-ab161568db93">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+ns ns0 http://sweetloop.com/staffing
+var p = if (payload is String) read(payload, "application/xml") else payload
+---
+{ releasedCount: ((p..ns0#releasedCount)[0] default 0) }]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+				<set-variable value="#[payload.releasedCount]" doc:name="released count" doc:id="29025bba-2512-4655-8645-3d501b0d609d" variableName="releasedCount" />
+				<http:request method="POST" doc:name="cancel order" doc:id="1496e42d-428e-4d38-a28d-2d261c4a9b81" config-ref="HTTP_Request_configuration" path="#['/service/reservations/' ++ vars.orderId ++ '/cancel']" />
+				<choice doc:name="Choice" doc:id="12b7c990-4868-4492-b504-12dbda6a9ade" >
+					<when expression="#[payload.is_error == true]">
+						<set-variable value="409" doc:name="Set Variable" doc:id="2499e0f2-38a6-4958-8540-c6e55de90a39" variableName="httpStatus" />
+						<ee:transform doc:name="Transform Message" doc:id="04f9ccb6-d3c5-41ca-911a-db99f40a32df" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{ orderId: vars.orderId, status: "NOT_CANCELLED", message: payload.message }]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+					</when>
+					<otherwise >
+						<ee:transform doc:name="Transform Message" doc:id="26981b6e-5fe6-4ded-a85d-4ae5d3ab8765">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  orderId: vars.orderId,
+  status: "CANCELLED",
+  staffReleased: vars.releasedCount
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+					</otherwise>
+				</choice>
+			</otherwise>
+		</choice>
+		<error-handler >
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="76aa751e-761c-4d05-bc8c-0f535b6f1816" >
+				<logger level="ERROR" doc:name="Logger" doc:id="8f273f5b-b7e9-4f7c-9d88-5837e3a96269" message='#["Cancel failed: " ++ (error.description default "")]'/>
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+	<flow name="CheckOrderFlow" doc:id="f3873f04-e5a9-436a-8f6c-3caf7cb39053" >
+		<http:listener doc:name="Listener" doc:id="cf19d8f5-0ab8-4d66-9a36-5e1cada31d66" config-ref="HTTP_Listener_config" path="/api/orders/{orderId}">
+			<http:response statusCode="#[vars.httpStatus default 200]" />
+		</http:listener>
+		<set-variable value="#[attributes.uriParams.orderId]" doc:name="Set Variable" doc:id="26e6f9db-84d8-4332-9ba7-24e5f35159b3" variableName="orderId"/>
+		<http:request method="GET" doc:name="Request" doc:id="d14489d7-f1b9-4736-9750-cb9a49a58e7b" config-ref="HTTP_Request_configuration" path="#['/service/reservations/' ++ vars.orderId]"/>
+		<choice doc:name="Choice" doc:id="6a749ae8-ecc6-4296-811b-e5fcd092f0be" >
+			<when expression="#[payload.is_error == true]">
+				<set-variable value="#[404]" doc:name="Set Variable" doc:id="68915336-06ca-42ac-93cf-8b80a24b18e6" variableName="httpStatus"/>
+				<ee:transform doc:name="Transform Message" doc:id="17cb20c5-ada8-4231-81d6-0e3cfc068ed7" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  orderId: vars.orderId,
+  status: "NOT_FOUND",
+  message: payload.message
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Transform Message" doc:id="c168299f-1441-4756-83aa-28929f544b71" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var items = payload default []
+---
+{
+  orderId: vars.orderId,
+  status: if (sizeOf(items filter $.status == "CANCELLED") > 0) "CANCELLED"
+          else if (sizeOf(items filter $.status == "CONSUMED") > 0) "CONFIRMED"
+          else "IN_PROGRESS",
+  reservations: items map {
+    ingredientId: $.ingredient_id,
+    quantity: $.quantity,
+    status: $.status
+  }
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</otherwise>
+		</choice>
+		<error-handler >
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="cbd61b44-dac2-4ffe-a119-22689093bf28" >
+				<logger level="ERROR" doc:name="Logger" doc:id="237befc0-1cc5-475e-b7ba-068d7d199e26" message='#["Check failed: " ++ (error.description default "")]'/>
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+	<flow name="RecipeCatalogFlow" doc:id="ee0de788-a66d-46ef-9b33-afb5655c0a67" >
+		<http:listener doc:name="Listener" doc:id="9bad04c9-6f47-442d-a39c-45d1a2481b7b" config-ref="HTTP_Listener_config" path="/api/recipes" allowedMethods="GET">
+		</http:listener>
+		<http:request method="GET" doc:name="Request get recipes" doc:id="80a58e79-6848-46aa-b963-a6ba886a3130" config-ref="HTTP_Request_configuration1" path="/recipes"/>
+		<ee:transform doc:name="Transform Message" doc:id="8a3376ec-2333-40a5-af73-0fc40f2b0391" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload map (r) -> {
+  id: r.id,
+  name: r.name,
+  price: r.price,
+  ingredients: r.ingredients,
+  archived: r.archived default false
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</flow>
+	<flow name="StaffAvailabilityFlow" doc:id="4c1e6a92-7b35-4d18-9f60-2a8d3b5e7c41" >
+		<http:listener doc:name="Listener" doc:id="6b2f8a11-9c4d-4e37-8a51-0d3e7f9b2c64" config-ref="HTTP_Listener_config" path="/api/staff/availability" allowedMethods="GET">
+		</http:listener>
+		<ee:transform doc:name="Transform Message" doc:id="a1d4c7e8-3f62-45b9-8c07-6e9a2b4d1f53" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml
+ns ns0 http://sweetloop.com/staffing
+---
+ns0#checkAvailabilityRequest: {
+  ns0#date: attributes.queryParams.date,
+  ns0#startTime: attributes.queryParams.startTime,
+  ns0#endTime: attributes.queryParams.endTime,
+  ns0#role: attributes.queryParams.role
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<wsc:consume operation="checkAvailability" doc:name="check availability" doc:id="d8e3b1a6-5c74-42f8-b0d9-1a7c4e6f8b23" config-ref="Web_Service_Consumer_Config" />
+		<ee:transform doc:name="Transform Message" doc:id="f5a9c2d7-1b48-4e63-9a05-3c8d7e2b6f14" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+ns ns0 http://sweetloop.com/staffing
+var p = if (payload is String) read(payload, "application/xml") else payload
+---
+{
+  role: (p..ns0#role)[0] default "",
+  availableCount: ((p..ns0#availableCount)[0] default "0") as Number
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</flow>
+	<flow name="IngredientsFlow" doc:id="6f1c2a40-8b13-4e77-9a21-0c4d5e6f7a80" >
+		<http:listener doc:name="Listener" doc:id="a11d0e52-3c74-4b89-8f10-2d6e7b9c4a31" config-ref="HTTP_Listener_config" path="/api/ingredients" allowedMethods="GET" />
+		<http:request method="GET" doc:name="Request ingredients" doc:id="b22e1f63-4d85-4c9a-9f21-3e7f8c0d5b42" config-ref="HTTP_Request_configuration" path="/service/ingredients" />
+	</flow>
+	<flow name="AddRecipeFlow" doc:id="7c2d3b51-9e24-4f88-a032-4e8f9d1a6c53" >
+		<http:listener doc:name="Listener" doc:id="c33f2a74-5e96-4dab-8032-4f8a0d1e2b63" config-ref="HTTP_Listener_config" path="/api/agent/recipes" allowedMethods="POST" />
+		<http:request method="POST" doc:name="Add recipe" doc:id="d44e3b85-6fa7-4ebc-9143-5a9b1e2f3c74" config-ref="HTTP_Request_configuration1" path="/recipes" />
+	</flow>
+	<flow name="sl-esbFlow" doc:id="988856a1-931d-4060-9786-e98964d64245" >
+		<http:listener doc:name="Listener" doc:id="dff1cc1c-1205-410f-a041-679ed4e773a3" config-ref="HTTP_Listener_config" path="/api/devis"/>
+		<http:request method="POST" doc:name="Request" doc:id="b3afe4ac-a0cb-4080-a2da-08974e874342" config-ref="HTTP_Request_configuration2" path="/devis"/>
+	</flow>
+</mule>

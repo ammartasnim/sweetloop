@@ -1,0 +1,13 @@
+{
+  "sampleData": {
+    "dc542984-2429-4d6d-bd1a-b46b3e9f2c38": {
+      "vars-order": "sample_data/java_2.dwl"
+    },
+    "cd889195-554f-404f-8236-498280aeb90f": {
+      "payload": "sample_data/java_3.dwl"
+    },
+    "b267069a-a951-4b12-84df-12fdb6615678": {
+      "vars-order": "sample_data/java_1.dwl"
+    }
+  }
+}

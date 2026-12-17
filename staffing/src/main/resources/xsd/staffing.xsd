@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:tns="http://sweetloop.com/staffing"
+           targetNamespace="http://sweetloop.com/staffing"
+           elementFormDefault="qualified">
+
+    <!-- ===== checkAvailability ===== -->
+    <xs:element name="checkAvailabilityRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="date"      type="xs:string"/>
+                <xs:element name="startTime" type="xs:string"/>
+                <xs:element name="endTime"   type="xs:string"/>
+                <xs:element name="role"      type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="checkAvailabilityResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="role"           type="xs:string"/>
+                <xs:element name="availableCount" type="xs:int"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- ===== assignStaff ===== -->
+    <xs:element name="assignStaffRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="orderRef"  type="xs:string"/>
+                <xs:element name="shiftDate" type="xs:string"/>
+                <xs:element name="startTime" type="xs:string"/>
+                <xs:element name="endTime"   type="xs:string"/>
+                <xs:element name="requirements" maxOccurs="unbounded">
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="role"  type="xs:string"/>
+                            <xs:element name="count" type="xs:int"/>
+                        </xs:sequence>
+                    </xs:complexType>
+                </xs:element>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="assignStaffResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="orderRef" type="xs:string"/>
+                <xs:element name="assigned" maxOccurs="unbounded">
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="shiftId"      type="xs:long"/>
+                            <xs:element name="employeeName" type="xs:string"/>
+                            <xs:element name="role"         type="xs:string"/>
+                        </xs:sequence>
+                    </xs:complexType>
+                </xs:element>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- ===== releaseStaff ===== -->
+    <xs:element name="releaseStaffRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="orderRef" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="releaseStaffResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="orderRef"      type="xs:string"/>
+                <xs:element name="releasedCount" type="xs:int"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!--
+      ===== SOAP faults =====
+      One fault element per operation. Spring-WS discovers these by the "Fault"
+      suffix and attaches them to the matching Request/Response operation in the
+      generated WSDL. All three share one detail type for consistency.
+    -->
+    <xs:complexType name="StaffingFaultType">
+        <xs:sequence>
+            <xs:element name="code"      type="xs:string"/>
+            <xs:element name="message"   type="xs:string"/>
+            <xs:element name="operation" type="xs:string"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:element name="checkAvailabilityFault" type="tns:StaffingFaultType"/>
+    <xs:element name="assignStaffFault"       type="tns:StaffingFaultType"/>
+    <xs:element name="releaseStaffFault"      type="tns:StaffingFaultType"/>
+
+</xs:schema>

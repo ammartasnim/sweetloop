@@ -1,0 +1,69 @@
+# Runs the Sweetloop project EXCEPT Mule/Anypoint Studio.
+# Mule stays on your host (Anypoint Studio, JDK 17) and reaches these services
+# via the published localhost ports (8001/8002/3001/2002).
+# The consumer-server reaches host Mule via host.docker.internal:8090.
+#
+# ActiveMQ is intentionally NOT included here (run it yourself on localhost:61616).
+# If you want Docker to run it, add an activemq service mapping 61616:61616.
+
+services:
+  warehouse:
+    build: ./warehouse
+    container_name: sweetloop-warehouse
+    ports:
+      - "8001:8001"
+    volumes:
+      # Persist the SQLite DB. The file must exist on the host (it does in this repo).
+      - ./warehouse/warehouse.db:/app/warehouse.db
+    restart: unless-stopped
+
+  staffing:
+    build: ./staffing
+    container_name: sweetloop-staffing
+    ports:
+      - "8002:8002" # WSDL must be reachable at localhost:8002 before Mule deploy
+    restart: unless-stopped
+
+  recipes:
+    build: ./recipes
+    container_name: sweetloop-recipes
+    ports:
+      - "3001:3001"
+    restart: unless-stopped
+
+  devis-facturation:
+    build: ./DevisFacturation
+    container_name: sweetloop-devis-facturation
+    ports:
+      - "2002:2002"
+    restart: unless-stopped
+
+  consumer-server:
+    build: ./sweetloop-consumer/server
+    container_name: sweetloop-consumer-server
+    ports:
+      - "4000:4000"
+    environment:
+      # Mule runs on the host, not inside Docker.
+      ESB_URL: ${ESB_URL:-http://host.docker.internal:8090}
+      USDA_API_KEY: ${USDA_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - warehouse
+      - staffing
+      - recipes
+      - devis-facturation
+    restart: unless-stopped
+
+  consumer-client:
+    build: ./sweetloop-consumer/client
+    container_name: sweetloop-consumer-client
+    ports:
+      - "5173:5173"
+    environment:
+      # Vite proxies /api to the consumer-server container (not localhost).
+      VITE_API_PROXY: http://consumer-server:4000
+    depends_on:
+      - consumer-server
+    restart: unless-stopped

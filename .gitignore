@@ -1,0 +1,37 @@
+# Dependencies / builds
+node_modules/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+target/
+dist/
+build/
+
+# IDE / tooling
+.idea/
+.vscode/
+.settings/
+.project
+.classpath
+.metadata/
+.mule/
+.tooling-apps-cache/
+
+# Local env / DB / logs
+.env
+.env.*
+!.env.example
+*.log
+*.db
+*.sqlite
+*.sqlite3
+!warehouse/warehouse.db
+
+# Project files to keep local (per user request)
+technical-specifications/
+
+# OS
+.DS_Store
+Thumbs.db
